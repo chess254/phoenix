@@ -140,7 +140,10 @@ function renderAuth() {
 
     document.getElementById('authSubmit').onclick = async () => {
       const err = document.getElementById('authError');
+      const btn = document.getElementById('authSubmit');
       err.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = mode === 'login' ? 'Signing in…' : 'Creating account…';
       const payload = {
         email: document.getElementById('aEmail').value,
         password: document.getElementById('aPass').value,
@@ -159,6 +162,8 @@ function renderAuth() {
       } catch (e) {
         err.textContent = e.message;
         err.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = mode === 'login' ? 'Sign in' : 'Create account';
       }
     };
   }
@@ -622,7 +627,10 @@ function renderResources() {
       <button class="btn btn-ghost" id="logoutBtn">Sign out</button>
     </div>` : ''}`;
 
-  document.getElementById('logoutBtn')?.addEventListener('click', async () => {
+  document.getElementById('logoutBtn')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Signing out…';
     try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
     store.clear();
     location.reload();
@@ -682,6 +690,8 @@ function notifyUnlocks() {
 
 document.addEventListener('click', async (e) => {
   if (e.target.id === 'signOutBtn' || e.target.closest('#signOutBtn')) {
+    const btn = document.getElementById('signOutBtn');
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
     try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
     store.clear();
     location.reload();

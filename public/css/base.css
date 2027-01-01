@@ -79,6 +79,7 @@ body {
 }
 .theme-toggle:hover { border-color: var(--green); }
 .theme-toggle:active { transform: scale(.94); }
+.theme-toggle:disabled { opacity: .55; cursor: wait; }
 
 /* ---------- cards & type ---------- */
 
