@@ -8,23 +8,22 @@ import { computeAchievements, ACHIEVEMENTS } from './achievements.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3000;
+const DATABASE_URL = process.env.DATABASE_URL;
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // --- helpers ---------------------------------------------------------------
 
-function requireUser(req, res) {
+async function requireUser(req, res) {
   const token = req.get('x-auth-token');
   const legacyId = req.get('x-user-id');
-  const db = getDb();
+  const db = await getDb();
   if (token) {
     const found = Object.values(db.users).find((u) => u.token === token);
     if (found) return found.id;
   }
-  if (legacyId) {
-    if (db.users[legacyId]) return legacyId;
-  }
+  if (legacyId && db.users[legacyId]) return legacyId;
   res.status(401).json({ error: 'Missing or invalid credentials' });
   return null;
 }
@@ -89,11 +88,11 @@ function computeStats(user, checkins) {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function publicProfile(u) {
-  const { passwordHash, token, ...rest } = u;
-  return { ...rest, token };
+  const { passwordHash, ...rest } = u;
+  return rest;
 }
 
-app.post('/api/auth/signup', (req, res) => {
+app.post('/api/auth/signup', async (req, res) => {
   const { email, password, displayName = '', goal = 'quit', dailySpend = 0 } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(cleanEmail)) return res.status(400).json({ error: 'Valid email required' });
@@ -103,13 +102,15 @@ app.post('/api/auth/signup', (req, res) => {
   if (!['quit', 'reduce'].includes(goal)) {
     return res.status(400).json({ error: 'goal must be "quit" or "reduce"' });
   }
-  const exists = Object.values(getDb().users).some((u) => u.email === cleanEmail);
-  if (exists) return res.status(409).json({ error: 'Email already registered' });
+  const db = await getDb();
+  if (Object.values(db.users).some((u) => u.email === cleanEmail)) {
+    return res.status(409).json({ error: 'Email already registered' });
+  }
 
   const id = uid();
   const token = uid();
-  const profile = mutate((db) => {
-    db.users[id] = {
+  const profile = await mutate((d) => {
+    d.users[id] = {
       id,
       email: cleanEmail,
       passwordHash: hashPassword(String(password)),
@@ -120,43 +121,44 @@ app.post('/api/auth/signup', (req, res) => {
       startDate: todayKey(),
       createdAt: new Date().toISOString(),
     };
-    return db.users[id];
+    return d.users[id];
   });
   res.json(publicProfile(profile));
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
-  const user = Object.values(getDb().users).find((u) => u.email === cleanEmail);
+  const db = await getDb();
+  const user = Object.values(db.users).find((u) => u.email === cleanEmail);
   if (!user || !verifyPassword(String(password || ''), user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
   const token = uid();
-  mutate((db) => {
-    db.users[user.id].token = token;
+  await mutate((d) => {
+    d.users[user.id].token = token;
   });
   res.json(publicProfile({ ...user, token }));
 });
 
-app.post('/api/auth/logout', (req, res) => {
-  const id = requireUser(req, res);
+app.post('/api/auth/logout', async (req, res) => {
+  const id = await requireUser(req, res);
   if (!id) return;
-  mutate((db) => {
+  await mutate((db) => {
     delete db.users[id].token;
   });
   res.json({ ok: true });
 });
 
-// --- auth-lite: anonymous profile ------------------------------------------
+// --- anonymous profile (legacy) ----------------------------------------------
 
-app.post('/api/profile', (req, res) => {
+app.post('/api/profile', async (req, res) => {
   const { goal = 'quit', dailySpend, displayName } = req.body || {};
   if (!['quit', 'reduce'].includes(goal)) {
     return res.status(400).json({ error: 'goal must be "quit" or "reduce"' });
   }
   const id = uid();
-  const profile = mutate((db) => {
+  const profile = await mutate((db) => {
     db.users[id] = {
       id,
       goal,
@@ -170,25 +172,25 @@ app.post('/api/profile', (req, res) => {
   res.json(profile);
 });
 
-app.get('/api/profile', (req, res) => {
-  const id = requireUser(req, res);
+app.get('/api/profile', async (req, res) => {
+  const id = await requireUser(req, res);
   if (!id) return;
-  const user = getDb().users[id];
+  const user = (await getDb()).users[id];
   if (!user) return res.status(404).json({ error: 'Unknown user' });
-  res.json(user);
+  res.json(publicProfile(user));
 });
 
 // --- check-ins --------------------------------------------------------------
 
-app.post('/api/checkins', (req, res) => {
-  const id = requireUser(req, res);
+app.post('/api/checkins', async (req, res) => {
+  const id = await requireUser(req, res);
   if (!id) return;
   const { date, sober, drinks = 0, craving = 0, mood = '', note = '' } = req.body || {};
   const key = date || todayKey();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
     return res.status(400).json({ error: 'date must be YYYY-MM-DD' });
   }
-  const entry = mutate((db) => {
+  const entry = await mutate((db) => {
     if (!db.users[id]) return null;
     const cid = `${id}:${key}`;
     db.checkins[cid] = {
@@ -208,19 +210,19 @@ app.post('/api/checkins', (req, res) => {
   res.json(entry);
 });
 
-app.get('/api/checkins', (req, res) => {
-  const id = requireUser(req, res);
+app.get('/api/checkins', async (req, res) => {
+  const id = await requireUser(req, res);
   if (!id) return;
-  const days = Object.values(getDb().checkins)
+  const days = Object.values((await getDb()).checkins)
     .filter((c) => c.userId === id)
     .sort((a, b) => b.date.localeCompare(a.date));
   res.json(days);
 });
 
-app.get('/api/stats', (req, res) => {
-  const id = requireUser(req, res);
+app.get('/api/stats', async (req, res) => {
+  const id = await requireUser(req, res);
   if (!id) return;
-  const db = getDb();
+  const db = await getDb();
   const user = db.users[id];
   if (!user) return res.status(404).json({ error: 'Unknown user' });
   res.json(computeStats(user, db.checkins));
@@ -228,12 +230,12 @@ app.get('/api/stats', (req, res) => {
 
 // --- journal ---------------------------------------------------------------
 
-app.post('/api/journal', (req, res) => {
-  const id = requireUser(req, res);
+app.post('/api/journal', async (req, res) => {
+  const id = await requireUser(req, res);
   if (!id) return;
   const { title = '', body = '', mood = '' } = req.body || {};
   if (!body.trim()) return res.status(400).json({ error: 'body required' });
-  const entry = mutate((db) => {
+  const entry = await mutate((db) => {
     if (!db.users[id]) return null;
     const jid = uid();
     db.journal[jid] = {
@@ -250,10 +252,10 @@ app.post('/api/journal', (req, res) => {
   res.json(entry);
 });
 
-app.get('/api/journal', (req, res) => {
-  const id = requireUser(req, res);
+app.get('/api/journal', async (req, res) => {
+  const id = await requireUser(req, res);
   if (!id) return;
-  const entries = Object.values(getDb().journal)
+  const entries = Object.values((await getDb()).journal)
     .filter((j) => j.userId === id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   res.json(entries);
@@ -261,20 +263,22 @@ app.get('/api/journal', (req, res) => {
 
 // --- achievements / gamification --------------------------------------------
 
-app.get('/api/achievements', (req, res) => {
-  const id = requireUser(req, res);
+app.get('/api/achievements', async (req, res) => {
+  const id = await requireUser(req, res);
   if (!id) return;
-  const db = getDb();
+  const db = await getDb();
   const user = db.users[id];
   if (!user) return res.status(404).json({ error: 'Unknown user' });
-  const { stats, earned, xp } = computeAchievements(user, db.checkins, db.journal);
+  const { earned, xp } = computeAchievements(user, db.checkins, db.journal);
   res.json({
     xp,
     earned,
     badges: ACHIEVEMENTS.map((a) => ({
-      ...a,
+      id: a.id,
+      name: a.name,
+      desc: a.desc,
+      icon: a.icon,
       earned: earned.includes(a.id),
-      test: undefined,
     })),
   });
 });
@@ -329,5 +333,5 @@ app.get('/api/resources', (_req, res) => {
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 app.listen(PORT, () => {
-  console.log(`phoenix listening on http://localhost:${PORT}`);
+  console.log(`phoenix listening on http://localhost:${PORT} (${DATABASE_URL ? 'postgres' : 'json-file'})`);
 });
