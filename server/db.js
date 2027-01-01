@@ -98,10 +98,17 @@ export async function getDb() {
   return DATABASE_URL ? pgLoad() : jsonLoad();
 }
 
-export async function mutate(fn) {
-  const db = await getDb();
-  const result = fn(db);
-  if (DATABASE_URL) await pgSave(db);
-  else jsonSave(db);
-  return result;
+// serialize mutations to prevent lost-update races under concurrent writes
+let writeQueue = Promise.resolve();
+
+export function mutate(fn) {
+  const run = writeQueue.then(async () => {
+    const db = await getDb();
+    const result = fn(db);
+    if (DATABASE_URL) await pgSave(db);
+    else jsonSave(db);
+    return result;
+  });
+  writeQueue = run.catch(() => {});
+  return run;
 }

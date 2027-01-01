@@ -13,6 +13,15 @@ const DATABASE_URL = process.env.DATABASE_URL;
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
+// security headers
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
 // --- helpers ---------------------------------------------------------------
 
 async function requireUser(req, res) {
@@ -23,7 +32,11 @@ async function requireUser(req, res) {
     const found = Object.values(db.users).find((u) => u.token === token);
     if (found) return found.id;
   }
-  if (legacyId && db.users[legacyId]) return legacyId;
+  // legacy anonymous ids only work for accounts without email/password
+  if (legacyId) {
+    const u = db.users[legacyId];
+    if (u && !u.email) return legacyId;
+  }
   res.status(401).json({ error: 'Missing or invalid credentials' });
   return null;
 }
@@ -83,6 +96,25 @@ function computeStats(user, checkins) {
   };
 }
 
+// --- rate limit for auth endpoints (in-memory, per IP) ------------------------
+
+const authAttempts = new Map();
+const AUTH_WINDOW_MS = 60_000;
+const AUTH_MAX = 10;
+
+function authLimiter(req, res, next) {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const entry = authAttempts.get(ip) || { count: 0, reset: now + AUTH_WINDOW_MS };
+  if (now > entry.reset) { entry.count = 0; entry.reset = now + AUTH_WINDOW_MS; }
+  entry.count++;
+  authAttempts.set(ip, entry);
+  if (entry.count > AUTH_MAX) {
+    return res.status(429).json({ error: 'Too many attempts — try again in a minute' });
+  }
+  next();
+}
+
 // --- auth --------------------------------------------------------------------
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -92,7 +124,7 @@ function publicProfile(u) {
   return rest;
 }
 
-app.post('/api/auth/signup', async (req, res) => {
+app.post('/api/auth/signup', authLimiter, async (req, res) => {
   const { email, password, displayName = '', goal = 'quit', dailySpend = 0 } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(cleanEmail)) return res.status(400).json({ error: 'Valid email required' });
@@ -126,7 +158,7 @@ app.post('/api/auth/signup', async (req, res) => {
   res.json(publicProfile(profile));
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', authLimiter, async (req, res) => {
   const { email, password } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const db = await getDb();
