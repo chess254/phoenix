@@ -38,6 +38,12 @@ async function ensureSchema() {
 
 let schemaReady = false;
 
+export async function initDb() {
+  if (!DATABASE_URL) return;
+  await ensureSchema();
+  schemaReady = true;
+}
+
 async function pgLoad() {
   const p = await pg();
   if (!schemaReady) {

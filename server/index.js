@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { getDb, mutate, todayKey, uid } from './db.js';
+import { getDb, mutate, initDb, todayKey, uid } from './db.js';
 import { computeAchievements, ACHIEVEMENTS } from './achievements.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -332,6 +332,7 @@ app.get('/api/resources', (_req, res) => {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
+await initDb();
 app.listen(PORT, () => {
   console.log(`phoenix listening on http://localhost:${PORT} (${DATABASE_URL ? 'postgres' : 'json-file'})`);
 });
