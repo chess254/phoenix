@@ -64,6 +64,7 @@ function masthead(subtitle) {
         <div class="tagline">${subtitle}</div>
       </div>
       ${state.stats?.streak > 0 ? `<span class="badge">⛵ ${state.stats.streak} day${state.stats.streak === 1 ? '' : 's'}</span>` : ''}
+      ${(store.token || store.userId) ? `<button class="theme-toggle signout-toggle" id="signOutBtn" aria-label="Sign out" title="Sign out">⎋</button>` : ''}
       <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode">${
         document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'
       }</button>
@@ -679,7 +680,13 @@ function notifyUnlocks() {
 
 // ---------- plumbing ----------
 
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
+  if (e.target.id === 'signOutBtn' || e.target.closest('#signOutBtn')) {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+    store.clear();
+    location.reload();
+    return;
+  }
   if (e.target.id === 'themeToggle' || e.target.closest('#themeToggle')) {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem('phoenix_theme', next);
