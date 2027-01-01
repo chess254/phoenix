@@ -64,7 +64,7 @@ function masthead(subtitle) {
         <div class="tagline">${subtitle}</div>
       </div>
       ${state.stats?.streak > 0 ? `<span class="badge">⛵ ${state.stats.streak} day${state.stats.streak === 1 ? '' : 's'}</span>` : ''}
-      ${(store.token || store.userId) ? `<button class="theme-toggle signout-toggle" id="signOutBtn" aria-label="Sign out" title="Sign out">⎋</button>` : ''}
+      ${(store.token || store.userId) ? `<button class="signout-btn" id="signOutBtn">Sign out</button>` : ''}
       <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode">${
         document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'
       }</button>
@@ -691,7 +691,7 @@ function notifyUnlocks() {
 document.addEventListener('click', async (e) => {
   if (e.target.id === 'signOutBtn' || e.target.closest('#signOutBtn')) {
     const btn = document.getElementById('signOutBtn');
-    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Signing out…'; }
     try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
     store.clear();
     location.reload();

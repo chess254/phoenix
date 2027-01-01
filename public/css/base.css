@@ -80,6 +80,23 @@ body {
 .theme-toggle:hover { border-color: var(--green); }
 .theme-toggle:active { transform: scale(.94); }
 .theme-toggle:disabled { opacity: .55; cursor: wait; }
+.signout-btn {
+  flex-shrink: 0;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--red) 55%, transparent);
+  background: color-mix(in srgb, var(--red) 10%, var(--card));
+  color: var(--red);
+  font-family: var(--sans);
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: all .15s;
+}
+.signout-btn:hover { background: color-mix(in srgb, var(--red) 18%, var(--card)); }
+.signout-btn:active { transform: scale(.95); }
+.signout-btn:disabled { opacity: .55; cursor: wait; }
 
 /* ---------- cards & type ---------- */
 
