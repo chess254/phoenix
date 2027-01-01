@@ -1,0 +1,12 @@
+{
+  "name": "Phoenix — alcohol recovery",
+  "short_name": "Phoenix",
+  "description": "Quit or cut back on alcohol: check-ins, streaks, craving tools, and support resources.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f7f6",
+  "theme_color": "#0e1c1f",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

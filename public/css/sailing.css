@@ -1,0 +1,172 @@
+:root {
+  --bg: #f4f7f6;
+  --surface: #ffffff;
+  --surface-2: #e9f0ee;
+  --text: #111c1a;
+  --muted: #526863;
+  --border: #d2e0dc;
+  --accent: #1f7a5c;
+  --accent-soft: rgba(31, 122, 92, 0.14);
+  --water-top: #cfe9ee;
+  --water-deep: #4a9eb0;
+  --warn: #c47d18;
+  --shadow: 0 14px 34px rgba(17, 28, 26, 0.1);
+}
+
+html[data-theme="dark"] {
+  --bg: #081214;
+  --surface: #0e1c1f;
+  --surface-2: #15282c;
+  --text: #eaf4f2;
+  --muted: #8ea9a4;
+  --border: #213d42;
+  --accent: #38b287;
+  --accent-soft: rgba(56, 178, 135, 0.16);
+  --water-top: #0f3842;
+  --water-deep: #07191f;
+  --warn: #eab356;
+  --shadow: 0 18px 42px rgba(0, 0, 0, 0.5);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.sailing-stage {
+  position: relative;
+  height: 176px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--water-top) 0%, var(--water-deep) 100%);
+  box-shadow: var(--shadow);
+  margin-bottom: 18px;
+}
+
+.sailing-boat {
+  position: absolute;
+  left: 50%;
+  bottom: 42px;
+  width: 112px;
+  transform: translateX(-50%);
+  animation: phoenix-bob 4.2s ease-in-out infinite;
+  z-index: 2;
+}
+
+.sailing-wave {
+  position: absolute;
+  left: -20%;
+  width: 140%;
+  border-radius: 45%;
+  animation: phoenix-drift 7.5s ease-in-out infinite;
+}
+
+.sailing-wave--back {
+  bottom: -34px;
+  height: 96px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.sailing-wave--front {
+  bottom: -50px;
+  height: 104px;
+  background: color-mix(in srgb, var(--surface) 22%, transparent);
+  animation-direction: reverse;
+  animation-duration: 10s;
+}
+
+/* sea conditions driven by today's check-in */
+
+.sailing-stage.sea-choppy {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--water-top) 70%, var(--warn)) 0%, var(--water-deep) 100%);
+}
+.sailing-stage.sea-choppy .sailing-wave--back { animation-duration: 5.5s; }
+.sailing-stage.sea-choppy .sailing-wave--front { animation-duration: 7s; }
+.sailing-stage.sea-choppy .sailing-boat { animation-duration: 2.8s; }
+
+.sailing-stage.sea-storm {
+  background: linear-gradient(180deg, var(--water-deep) 0%, color-mix(in srgb, var(--water-deep) 55%, #000) 100%);
+}
+.sailing-stage.sea-storm .sailing-wave--back {
+  animation-duration: 3.8s;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.sailing-stage.sea-storm .sailing-wave--front {
+  animation-duration: 5s;
+  background: color-mix(in srgb, var(--surface) 30%, transparent);
+}
+.sailing-stage.sea-storm .sailing-boat {
+  animation-duration: 1.9s;
+  filter: saturate(.75) brightness(.85);
+}
+.sailing-stage.sea-storm .sailing-caption { color: var(--muted); }
+
+/* streak-tier water colors */
+
+.sailing-stage.sea-bright {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--water-top) 80%, #bfe8d8) 0%, color-mix(in srgb, var(--water-deep) 85%, var(--accent)) 100%);
+}
+.sailing-stage.sea-gold {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--water-top) 65%, var(--warn)) 0%, color-mix(in srgb, var(--water-deep) 70%, #c9a227) 100%);
+}
+.sailing-stage.sea-gold .sailing-caption { color: var(--text); }
+.sailing-stage.sea-gold .sailing-boat { filter: drop-shadow(0 0 10px rgba(255, 210, 90, .45)); }
+
+/* rising bubbles */
+
+.sailing-bubble {
+  position: absolute;
+  bottom: -12px;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--surface) 70%, transparent);
+  animation: bubble-rise 6s ease-in infinite;
+  pointer-events: none;
+}
+.sailing-bubble.sb1 { left: 22%; animation-delay: 0s; animation-duration: 6.5s; }
+.sailing-bubble.sb2 { left: 55%; width: 6px; height: 6px; animation-delay: 2.2s; animation-duration: 7.5s; }
+.sailing-bubble.sb3 { left: 78%; width: 10px; height: 10px; animation-delay: 4s; animation-duration: 8.5s; }
+@keyframes bubble-rise {
+  0% { transform: translateY(0) scale(.6); opacity: 0; }
+  15% { opacity: .8; }
+  100% { transform: translateY(-190px) scale(1.15); opacity: 0; }
+}
+.sailing-stage.sea-storm .sailing-bubble { display: none; }
+
+.sailing-caption {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.xpbar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.xpfill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+@keyframes phoenix-drift {
+  0%, 100% { transform: translateX(-2%) translateY(0); }
+  50% { transform: translateX(2%) translateY(-6px); }
+}
+
+@keyframes phoenix-bob {
+  0%, 100% { transform: translateX(-50%) rotate(-1.5deg) translateY(0); }
+  50% { transform: translateX(-50%) rotate(2deg) translateY(-4px); }
+}

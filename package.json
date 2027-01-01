@@ -1,0 +1,13 @@
+{
+  "name": "phoenix",
+  "version": "0.1.0",
+  "description": "Mobile-first PWA for quitting or cutting back on alcohol — check-ins, streaks, craving tools, and local recovery resources.",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
