@@ -616,7 +616,7 @@ function renderResources() {
       <strong>NACADA helpline: 1192</strong> — free, confidential, 24/7.
       For emergencies or severe withdrawal symptoms, call emergency services or go to a hospital.
     </div>
-    ${store.token ? `
+    ${(store.token || store.userId) ? `
     <div class="card">
       <button class="btn btn-ghost" id="logoutBtn">Sign out</button>
     </div>` : ''}`;
