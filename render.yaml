@@ -7,11 +7,5 @@ services:
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
-      - key: PHOENIX_DATA_DIR
-        value: /var/data
       - key: NODE_ENV
         value: production
-    disk:
-      name: phoenix-data
-      mountPath: /var/data
-      sizeGB: 1
