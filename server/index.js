@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { getDb, mutate, todayKey, uid } from './db.js';
 import { computeAchievements, ACHIEVEMENTS } from './achievements.js';
@@ -13,17 +14,33 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // --- helpers ---------------------------------------------------------------
 
-function userId(req) {
-  return req.get('x-user-id');
+function requireUser(req, res) {
+  const token = req.get('x-auth-token');
+  const legacyId = req.get('x-user-id');
+  const db = getDb();
+  if (token) {
+    const found = Object.values(db.users).find((u) => u.token === token);
+    if (found) return found.id;
+  }
+  if (legacyId) {
+    if (db.users[legacyId]) return legacyId;
+  }
+  res.status(401).json({ error: 'Missing or invalid credentials' });
+  return null;
 }
 
-function requireUser(req, res) {
-  const id = userId(req);
-  if (!id) {
-    res.status(401).json({ error: 'Missing X-User-Id' });
-    return null;
-  }
-  return id;
+// --- password hashing (scrypt, no deps) -------------------------------------
+
+function hashPassword(pw, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(pw, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(pw, stored) {
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const test = crypto.scryptSync(pw, salt, 64);
+  return crypto.timingSafeEqual(test, Buffer.from(hash, 'hex'));
 }
 
 function computeStats(user, checkins) {
@@ -66,6 +83,70 @@ function computeStats(user, checkins) {
     startDate: start,
   };
 }
+
+// --- auth --------------------------------------------------------------------
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function publicProfile(u) {
+  const { passwordHash, token, ...rest } = u;
+  return { ...rest, token };
+}
+
+app.post('/api/auth/signup', (req, res) => {
+  const { email, password, displayName = '', goal = 'quit', dailySpend = 0 } = req.body || {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(cleanEmail)) return res.status(400).json({ error: 'Valid email required' });
+  if (!password || String(password).length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  }
+  if (!['quit', 'reduce'].includes(goal)) {
+    return res.status(400).json({ error: 'goal must be "quit" or "reduce"' });
+  }
+  const exists = Object.values(getDb().users).some((u) => u.email === cleanEmail);
+  if (exists) return res.status(409).json({ error: 'Email already registered' });
+
+  const id = uid();
+  const token = uid();
+  const profile = mutate((db) => {
+    db.users[id] = {
+      id,
+      email: cleanEmail,
+      passwordHash: hashPassword(String(password)),
+      token,
+      goal,
+      dailySpend: Number(dailySpend) || 0,
+      displayName: String(displayName).slice(0, 60),
+      startDate: todayKey(),
+      createdAt: new Date().toISOString(),
+    };
+    return db.users[id];
+  });
+  res.json(publicProfile(profile));
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { email, password } = req.body || {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const user = Object.values(getDb().users).find((u) => u.email === cleanEmail);
+  if (!user || !verifyPassword(String(password || ''), user.passwordHash)) {
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
+  const token = uid();
+  mutate((db) => {
+    db.users[user.id].token = token;
+  });
+  res.json(publicProfile({ ...user, token }));
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const id = requireUser(req, res);
+  if (!id) return;
+  mutate((db) => {
+    delete db.users[id].token;
+  });
+  res.json({ ok: true });
+});
 
 // --- auth-lite: anonymous profile ------------------------------------------
 

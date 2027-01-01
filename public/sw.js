@@ -1,4 +1,4 @@
-const CACHE = 'phoenix-v17';
+const CACHE = 'phoenix-v18';
 const SHELL = [
   '/', '/index.html', '/app.js', '/manifest.webmanifest', '/icon.svg',
   '/css/fonts.css', '/css/theme.css', '/css/base.css', '/css/components.css', '/css/sailing.css',

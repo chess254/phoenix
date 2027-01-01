@@ -4,15 +4,21 @@ const $tabbar = document.getElementById('tabbar');
 const store = {
   get userId() { return localStorage.getItem('phoenix_uid'); },
   set userId(v) { localStorage.setItem('phoenix_uid', v); },
+  get token() { return localStorage.getItem('phoenix_token'); },
+  set token(v) { localStorage.setItem('phoenix_token', v); },
   get profile() { return JSON.parse(localStorage.getItem('phoenix_profile') || 'null'); },
   set profile(v) { localStorage.setItem('phoenix_profile', JSON.stringify(v)); },
+  clear() {
+    ['phoenix_uid', 'phoenix_token', 'phoenix_profile'].forEach((k) => localStorage.removeItem(k));
+  },
 };
 
 let state = { tab: 'today', stats: null, checkins: [], journal: [], resources: [], achievements: null };
 
 async function api(path, opts = {}) {
   const headers = { 'content-type': 'application/json' };
-  if (store.userId) headers['x-user-id'] = store.userId;
+  if (store.token) headers['x-auth-token'] = store.token;
+  else if (store.userId) headers['x-user-id'] = store.userId;
   const res = await fetch(path, { ...opts, headers });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -76,6 +82,86 @@ function initTheme() {
     saved ||
     (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   applyTheme(theme);
+}
+
+// ---------- auth ----------
+
+function renderAuth() {
+  $tabbar.classList.add('hidden');
+  let mode = 'login';
+  let goal = 'quit';
+
+  function paint() {
+    $app.innerHTML = masthead('Your voyage starts here') + `
+      <div class="card">
+        <div class="auth-tabs">
+          <button class="auth-tab ${mode === 'login' ? 'active' : ''}" data-mode="login">Sign in</button>
+          <button class="auth-tab ${mode === 'signup' ? 'active' : ''}" data-mode="signup">Create account</button>
+        </div>
+        <div id="authError" class="auth-error hidden"></div>
+        ${mode === 'signup' ? `
+          <label for="aName">Nickname</label>
+          <input id="aName" type="text" placeholder="What should we call you?" autocomplete="nickname" />
+          <p class="field-label">What's your goal?</p>
+          <div class="big-choice-row">
+            <button type="button" class="big-choice ${goal === 'quit' ? 'selected' : ''}" data-goal="quit">
+              <span class="bc-icon">✓</span><span class="bc-text">Quit completely</span>
+            </button>
+            <button type="button" class="big-choice ${goal === 'reduce' ? 'selected' : ''}" data-goal="reduce">
+              <span class="bc-icon">📉</span><span class="bc-text">Drink less</span>
+            </button>
+          </div>
+          <label for="aSpend">Daily alcohol spend (KES, optional)</label>
+          <input id="aSpend" type="number" min="0" placeholder="e.g. 500" />
+        ` : ''}
+        <label for="aEmail">Email</label>
+        <input id="aEmail" type="email" placeholder="you@example.com" autocomplete="email" />
+        <label for="aPass">Password</label>
+        <input id="aPass" type="password" placeholder="${mode === 'signup' ? 'At least 6 characters' : 'Your password'}" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" />
+        <button class="btn btn-primary" id="authSubmit">${mode === 'login' ? 'Sign in' : 'Create account'}</button>
+      </div>
+      <div class="card disclaimer">
+        <strong>Your data, your account.</strong> Check-ins, streaks, and journal entries are private to your login.
+        If you drink heavily or daily, talk to a doctor or call <strong>NACADA: 1192</strong> before quitting abruptly.
+      </div>`;
+
+    document.querySelectorAll('.auth-tab').forEach((t) => {
+      t.onclick = () => { mode = t.dataset.mode; paint(); };
+    });
+    document.querySelectorAll('[data-goal]').forEach((g) => {
+      g.onclick = () => {
+        goal = g.dataset.goal;
+        document.querySelectorAll('[data-goal]').forEach((c) => c.classList.remove('selected'));
+        g.classList.add('selected');
+      };
+    });
+    if (mode === 'signup') document.querySelector('[data-goal="quit"]').classList.add('selected');
+
+    document.getElementById('authSubmit').onclick = async () => {
+      const err = document.getElementById('authError');
+      err.classList.add('hidden');
+      const payload = {
+        email: document.getElementById('aEmail').value,
+        password: document.getElementById('aPass').value,
+      };
+      if (mode === 'signup') {
+        payload.displayName = document.getElementById('aName').value;
+        payload.goal = goal;
+        payload.dailySpend = +document.getElementById('aSpend').value || 0;
+      }
+      try {
+        const profile = await api(`/api/auth/${mode}`, { method: 'POST', body: JSON.stringify(payload) });
+        store.token = profile.token;
+        store.userId = profile.id;
+        store.profile = profile;
+        boot();
+      } catch (e) {
+        err.textContent = e.message;
+        err.classList.remove('hidden');
+      }
+    };
+  }
+  paint();
 }
 
 // ---------- onboarding ----------
@@ -529,7 +615,17 @@ function renderResources() {
     <div class="card disclaimer">
       <strong>NACADA helpline: 1192</strong> — free, confidential, 24/7.
       For emergencies or severe withdrawal symptoms, call emergency services or go to a hospital.
-    </div>`;
+    </div>
+    ${store.token ? `
+    <div class="card">
+      <button class="btn btn-ghost" id="logoutBtn">Sign out</button>
+    </div>` : ''}`;
+
+  document.getElementById('logoutBtn')?.addEventListener('click', async () => {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+    store.clear();
+    location.reload();
+  });
 }
 
 // ---------- unlock toasts ----------
@@ -612,12 +708,22 @@ function render() {
 }
 
 async function boot() {
-  if (!store.userId || !store.profile) return renderOnboarding();
+  if (store.token && !store.profile) {
+    try {
+      const p = await api('/api/profile');
+      store.profile = p;
+      store.userId = p.id;
+    } catch {
+      store.clear();
+    }
+  }
+  const authed = store.token ? !!store.profile : !!(store.userId && store.profile);
+  if (!authed) return renderAuth();
   try {
     await refresh();
   } catch {
-    localStorage.clear();
-    return renderOnboarding();
+    store.clear();
+    return renderAuth();
   }
   $tabbar.classList.remove('hidden');
   render();

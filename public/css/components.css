@@ -381,6 +381,42 @@
   margin: 8px 0 16px;
 }
 
+/* ---------- auth ---------- */
+
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.auth-tab {
+  flex: 1;
+  padding: 11px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-family: var(--sans);
+  font-size: .88rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all .15s;
+}
+.auth-tab.active {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-accent);
+}
+.auth-error {
+  background: rgba(192,57,43,.1);
+  border: 1px solid var(--red);
+  color: var(--red);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: .85rem;
+  font-weight: 600;
+  margin-top: 8px;
+}
+
 /* ---------- forms ---------- */
 
 label {
